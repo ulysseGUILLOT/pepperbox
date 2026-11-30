@@ -39,8 +39,8 @@ constexpr unsigned long READ_INTERVAL_MS = 5000;
 // ensemble.
 constexpr float TEMP_COLD_C = 22.0;
 constexpr float TEMP_HOT_C = 28.0;
-// Pour l'affichage serie (bon, trop froid, trop chaud) : une temperature qui
-// oscille autour d'une borne ne bascule pas a chaque mesure.
+// Zone (bon, trop froid, trop chaud) de l'affichage serie et du clignotement :
+// une temperature qui oscille autour d'une borne ne bascule pas a chaque mesure.
 constexpr float TEMP_HYSTERESIS_C = 0.5;
 
 // LED RGB WS2812 de la DevKitC-1, sur GPIO 48 (RGB_BUILTIN). Intensite basse :
@@ -53,6 +53,9 @@ constexpr float TEMP_GRADIENT_C = 3.0;
 // En dessous, la LED ne change pas : le bruit de mesure ne la fait pas
 // scintiller d'une teinte a sa voisine.
 constexpr float LED_STEP_C = 0.2;
+// Hors des bornes, la LED clignote : 2,5 eclats par seconde, sous les 3 par
+// seconde que deconseillent les regles de photosensibilite.
+constexpr unsigned long BLINK_HALF_PERIOD_MS = 200;
 
 // Meme adresse que le tableau de bord : depuis le LAN, le retour de boucle
 // NAT de la Freebox fait passer la carte par Apache, qui l'accepte comme
@@ -127,8 +130,13 @@ bool sensorReady = false;
 
 enum class Climate { Unknown, Cold, Good, Hot };
 Climate climate = Climate::Unknown;
-// Temperature affichee par la LED ; NAN quand elle est eteinte.
-float ledTemperature = NAN;
+
+// Etat voulu de la LED. La boucle l'ecrit, ledTask() seule pilote la LED : le
+// battement HTTPS bloque la boucle une seconde ou deux, et le clignotement
+// s'y figerait.
+volatile float ledTemperature = NAN;   // NAN : eteinte
+volatile bool ledAlert = false;        // hors des bornes : clignote
+volatile bool ledUpdating = false;     // mise a jour en cours : blanche
 
 // Derniere mesure, envoyee avec le battement ; NAN sans capteur.
 float lastTemperature = NAN;
@@ -176,24 +184,42 @@ const char *climateName(Climate c) {
   }
 }
 
+struct Rgb {
+  uint8_t r, g, b;
+  bool operator!=(const Rgb &o) const { return r != o.r || g != o.g || b != o.b; }
+};
+
 // Couleur de la LED pour une temperature, NAN eteinte : une couleur figee
 // mentirait sur la temperature. Le vert cede au rouge vers le chaud, au bleu
 // vers le froid.
-void showTemperature(float celsius) {
-  ledTemperature = celsius;
-  if (isnan(celsius)) {
-    neopixelWrite(RGB_BUILTIN, 0, 0, 0);
-    return;
-  }
+Rgb temperatureColor(float celsius) {
+  if (isnan(celsius)) return {0, 0, 0};
   const float center = (TEMP_COLD_C + TEMP_HOT_C) / 2;
   const float reach = (TEMP_HOT_C - TEMP_COLD_C) / 2 + TEMP_GRADIENT_C;
   const float x = constrain((celsius - center) / reach, -1.0f, 1.0f);
   const uint8_t mix = lroundf(fabsf(x) * LED_LEVEL);
   const uint8_t green = LED_LEVEL - mix;
-  if (x >= 0) {
-    neopixelWrite(RGB_BUILTIN, mix, green, 0);
-  } else {
-    neopixelWrite(RGB_BUILTIN, 0, green, mix);
+  return x >= 0 ? Rgb{mix, green, 0} : Rgb{0, green, mix};
+}
+
+// Ce que la LED doit montrer a l'instant `now`.
+Rgb ledColor(float celsius, bool alert, bool updating, unsigned long now) {
+  if (updating) return {LED_LEVEL, LED_LEVEL, LED_LEVEL};
+  if (alert && (now / BLINK_HALF_PERIOD_MS) % 2) return {0, 0, 0};
+  return temperatureColor(celsius);
+}
+
+void ledTask(void *) {
+  // Premiere ecriture forcee : la WS2812 garde sa derniere couleur a travers
+  // un redemarrage de la carte.
+  Rgb shown = {1, 2, 3};
+  for (;;) {
+    const Rgb wanted = ledColor(ledTemperature, ledAlert, ledUpdating, millis());
+    if (wanted != shown) {
+      neopixelWrite(RGB_BUILTIN, wanted.r, wanted.g, wanted.b);
+      shown = wanted;
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
   }
 }
 
@@ -253,7 +279,7 @@ void startOta() {
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([]() {
     // Blanche le temps de l'ecriture : la carte ne mesure plus rien.
-    neopixelWrite(RGB_BUILTIN, LED_LEVEL, LED_LEVEL, LED_LEVEL);
+    ledUpdating = true;
     otaLastTenth = -1;
     Serial.println("mise a jour : reception du firmware");
   });
@@ -267,8 +293,7 @@ void startOta() {
   ArduinoOTA.onEnd([]() { Serial.println("mise a jour : terminee, redemarrage"); });
   ArduinoOTA.onError([](ota_error_t error) {
     Serial.printf("mise a jour : echec (%u)\n", error);
-    // Eteinte : la mesure suivante la rallume a la bonne couleur.
-    showTemperature(NAN);
+    ledUpdating = false;
   });
   ArduinoOTA.begin();
   otaStarted = true;
@@ -280,16 +305,17 @@ void setup() {
   Serial.begin(115200);
   Wire.begin(PIN_SDA, PIN_SCL);
 
+  xTaskCreate(ledTask, "led", 4096, nullptr, 1, nullptr);
+
   // Tout le degrade au demarrage, du bleu au rouge en passant par le vert :
-  // verifie la LED sans attendre une mesure. La WS2812 garde sa derniere
-  // couleur a travers un redemarrage de la carte, d'ou l'extinction finale.
+  // verifie la LED sans attendre une mesure.
   const float sweepFrom = TEMP_COLD_C - TEMP_GRADIENT_C;
   const float sweepTo = TEMP_HOT_C + TEMP_GRADIENT_C;
   for (int i = 0; i <= 40; i++) {
-    showTemperature(sweepFrom + (sweepTo - sweepFrom) * i / 40);
+    ledTemperature = sweepFrom + (sweepTo - sweepFrom) * i / 40;
     delay(30);
   }
-  showTemperature(NAN);
+  ledTemperature = NAN;
 
   tls.setCACert(LETSENCRYPT_ROOTS);
   tls.setHandshakeTimeout(10);
@@ -336,10 +362,11 @@ void loop() {
     Serial.print("capteur introuvable : verifier le cablage SDA/SCL");
   }
   climate = next;
+  ledAlert = climate == Climate::Cold || climate == Climate::Hot;
   // Allumee ou eteinte : toujours. Teinte : seulement au-dela d'un pas.
   if (isnan(lastTemperature) != isnan(ledTemperature)
       || fabsf(lastTemperature - ledTemperature) >= LED_STEP_C) {
-    showTemperature(lastTemperature);
+    ledTemperature = lastTemperature;
   }
 
   if (WiFi.status() == WL_CONNECTED) {

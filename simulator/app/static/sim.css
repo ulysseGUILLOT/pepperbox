@@ -145,6 +145,18 @@ button { font: inherit; }
 /* Eteinte par defaut ; sim.js pose la teinte du degrade quand elle brille. */
 .esp__led { fill: #2b3037; transition: fill 0.3s ease; }
 
+/* Hors des bornes : 200 ms allumee, 200 ms eteinte, comme
+   BLINK_HALF_PERIOD_MS du firmware. */
+.esp__led.is-blinking { animation: led-blink 400ms steps(1, end) infinite; }
+
+@keyframes led-blink {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esp__led.is-blinking { animation: none; }
+}
+
 .esp__board, .esp__usb, .sht { transition: opacity 0.3s ease; }
 .box[data-board='false'] .esp__board { opacity: 0.45; }
 .box[data-board='false'] .esp__usb { opacity: 0; }

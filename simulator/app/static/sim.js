@@ -69,9 +69,9 @@ function render(state) {
 
 const LED_LABELS = {
   off: 'LED éteinte',
-  cold: 'LED vers le bleu : trop froid',
+  cold: 'LED clignotante, vers le bleu : trop froid',
   good: 'LED vers le vert : dans la plage',
-  hot: 'LED vers le rouge : trop chaud',
+  hot: 'LED clignotante, vers le rouge : trop chaud',
 }
 
 // Teinte de la vraie LED, ramenee a pleine intensite pour l'ecran : a
@@ -104,6 +104,7 @@ function renderBoard(board, plugOffline) {
   const color = board.led_rgb ? ledColor(board.led_rgb) : ''
   led.style.fill = color
   led.style.filter = color ? `drop-shadow(0 0 5px ${color})` : ''
+  led.classList.toggle('is-blinking', board.led_blink)
 
   text($('led-state'), board.plugged ? LED_LABELS[board.led] : 'Carte débranchée')
   text($('climate-figures'), sensor.connected

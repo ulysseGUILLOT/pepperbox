@@ -61,7 +61,13 @@ dégradé : le vert cède au rouge vers le chaud, au bleu vers le froid.
 | 31 °C et plus | rouge pur |
 | pas de mesure | éteinte |
 
-Une teinte à moitié mélangée signale donc une borne ; la couleur devient pure
+Sous 22 °C ou au-dessus de 28 °C, elle **clignote** dans sa teinte, 200 ms
+allumée et 200 ms éteinte (`BLINK_HALF_PERIOD_MS`). Une fois sortie des
+bornes, la température doit y rentrer d'un demi-degré (`TEMP_HYSTERESIS_C`)
+pour que la LED redevienne fixe. Une tâche dédiée pilote la LED : le battement
+HTTPS bloque la boucle une seconde ou deux, et le clignotement s'y figerait.
+
+Une teinte à moitié mélangée signale une borne ; la couleur devient pure
 `TEMP_GRADIENT_C` (3 °C) plus loin. La somme des composantes reste
 `LED_LEVEL` : la luminosité ne change pas avec la teinte. La LED ne change
 qu'à partir de 0,2 °C d'écart (`LED_STEP_C`), pour que le bruit de mesure ne

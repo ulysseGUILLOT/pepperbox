@@ -200,6 +200,10 @@ def main():
     check("à 31,5 °C, au-delà du dégradé, sa LED est rouge franc",
           board["led"] == "hot" and board["led_rgb"] == [1.0, 0.0, 0.0],
           f"led={board['led']} rgb={board['led_rgb']}")
+    check("hors des bornes, sa LED clignote", board["led_blink"] is True)
+    http("POST", f"{SIM}/sensor", {"temperature_c": 25})
+    board = http("GET", f"{SIM}/state")[1]["board"]
+    check("dans les bornes, elle est fixe", board["led_blink"] is False)
     points = http("GET", f"{API}/climate?hours=1")[1]["points"]
     check("la mesure est historisée", bool(points) and points[-1]["t"] >= time.time() - 120,
           f"{len(points)} point(s)")

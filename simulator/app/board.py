@@ -34,7 +34,7 @@ class InvalidSensor(ValueError):
 
 def led_color(celsius):
     """Composantes (rouge, vert, bleu) de la LED, de 0 a 1, comme
-    showTemperature() du firmware : vert pur au milieu de la plage,
+    temperatureColor() du firmware : vert pur au milieu de la plage,
     moitie-moitie a une borne, couleur pure TEMP_GRADIENT_C plus loin. Les
     memes LED_LEVEL paliers que la vraie LED."""
     center = (TEMP_COLD_C + TEMP_HOT_C) / 2
@@ -46,9 +46,8 @@ def led_color(celsius):
 
 
 def classify(celsius, previous):
-    """Zone de temperature, avec l'hysteresis de l'affichage serie du
-    firmware : pour quitter une zone, il faut repasser la borne d'un
-    demi-degre."""
+    """Zone de temperature, avec l'hysteresis du firmware : pour quitter
+    une zone, il faut repasser la borne d'un demi-degre."""
     if previous == "cold" and celsius < TEMP_COLD_C + TEMP_HYSTERESIS_C:
         return "cold"
     if previous == "hot" and celsius > TEMP_HOT_C - TEMP_HYSTERESIS_C:
@@ -170,6 +169,8 @@ class Board:
                 "led": self.led(),
                 # Teinte exacte de la LED, null quand elle est eteinte.
                 "led_rgb": None if self.led() == "off" else led_color(self.temperature_c),
+                # Hors des bornes, elle clignote, comme ledColor() du firmware.
+                "led_blink": self.led() in ("cold", "hot"),
                 # La page en tire les zones du curseur : une seule source.
                 "bounds": {"cold": TEMP_COLD_C, "hot": TEMP_HOT_C,
                            "gradient": TEMP_GRADIENT_C,
