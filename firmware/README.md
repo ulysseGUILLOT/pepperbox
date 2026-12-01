@@ -62,7 +62,8 @@ dégradé : le vert cède au rouge vers le chaud, au bleu vers le froid.
 | pas de mesure | éteinte |
 
 Sous 22 °C ou au-dessus de 28 °C, elle **clignote** dans sa teinte, 200 ms
-allumée et 200 ms éteinte (`BLINK_HALF_PERIOD_MS`). Une fois sortie des
+à 100 % et 200 ms à 90 % (`BLINK_HALF_PERIOD_MS`, `BLINK_DIM`). À `LED_LEVEL`
+16, le creux s'arrondit à 14 ou 15 sur 16. Une fois sortie des
 bornes, la température doit y rentrer d'un demi-degré (`TEMP_HYSTERESIS_C`)
 pour que la LED redevienne fixe. Une tâche dédiée pilote la LED : le battement
 HTTPS bloque la boucle une seconde ou deux, et le clignotement s'y figerait.

@@ -145,12 +145,12 @@ button { font: inherit; }
 /* Eteinte par defaut ; sim.js pose la teinte du degrade quand elle brille. */
 .esp__led { fill: #2b3037; transition: fill 0.3s ease; }
 
-/* Hors des bornes : 200 ms allumee, 200 ms eteinte, comme
-   BLINK_HALF_PERIOD_MS du firmware. */
+/* Hors des bornes : 200 ms a 100 %, 200 ms a 90 %, comme
+   BLINK_HALF_PERIOD_MS et BLINK_DIM du firmware. */
 .esp__led.is-blinking { animation: led-blink 400ms steps(1, end) infinite; }
 
 @keyframes led-blink {
-  50% { opacity: 0; }
+  50% { opacity: 0.9; }
 }
 
 @media (prefers-reduced-motion: reduce) {

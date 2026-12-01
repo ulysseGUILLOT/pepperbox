@@ -56,6 +56,9 @@ constexpr float LED_STEP_C = 0.2;
 // Hors des bornes, la LED clignote : 2,5 eclats par seconde, sous les 3 par
 // seconde que deconseillent les regles de photosensibilite.
 constexpr unsigned long BLINK_HALF_PERIOD_MS = 200;
+// Intensite du creux : une pulsation discrete, pas une extinction. Arrondie
+// aux paliers de LED_LEVEL, soit 14 ou 15 sur 16 selon la teinte.
+constexpr float BLINK_DIM = 0.9;
 
 // Meme adresse que le tableau de bord : depuis le LAN, le retour de boucle
 // NAT de la Freebox fait passer la carte par Apache, qui l'accepte comme
@@ -205,8 +208,10 @@ Rgb temperatureColor(float celsius) {
 // Ce que la LED doit montrer a l'instant `now`.
 Rgb ledColor(float celsius, bool alert, bool updating, unsigned long now) {
   if (updating) return {LED_LEVEL, LED_LEVEL, LED_LEVEL};
-  if (alert && (now / BLINK_HALF_PERIOD_MS) % 2) return {0, 0, 0};
-  return temperatureColor(celsius);
+  const Rgb color = temperatureColor(celsius);
+  if (!alert || (now / BLINK_HALF_PERIOD_MS) % 2 == 0) return color;
+  const auto dim = [](uint8_t level) { return (uint8_t)lroundf(level * BLINK_DIM); };
+  return {dim(color.r), dim(color.g), dim(color.b)};
 }
 
 void ledTask(void *) {
